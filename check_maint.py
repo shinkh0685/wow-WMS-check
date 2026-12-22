@@ -12,8 +12,8 @@ from playwright.sync_api import sync_playwright
 URL = "https://us.support.blizzard.com/en/help/article/000358479"
 STATE_FILE = "state.json"
 
-TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"]
-TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
+TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN")
+TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID")
 DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL")
 
 TZ_PT = ZoneInfo("America/Los_Angeles")
@@ -21,26 +21,36 @@ TZ_KST = ZoneInfo("Asia/Seoul")
 
 
 def send_telegram(text: str):
-    api_url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
-    payload = {
-        "chat_id": TELEGRAM_CHAT_ID,
-        "text": text,
-        "disable_web_page_preview": True,
-    }
-    resp = requests.post(api_url, json=payload, timeout=15)
-    resp.raise_for_status()
+    if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
+        print("텔레그램 시크릿이 없어 건너뜁니다.")
+        return
+    try:
+        api_url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+        payload = {
+            "chat_id": TELEGRAM_CHAT_ID,
+            "text": text,
+            "disable_web_page_preview": True,
+        }
+        resp = requests.post(api_url, json=payload, timeout=15)
+        resp.raise_for_status()
+        print("텔레그램 전송 성공")
+    except Exception as e:
+        print(f"텔레그램 전송 실패: {e}")
+
 
 def send_discord(text: str):
     if not DISCORD_WEBHOOK_URL:
+        print("디스코드 웹훅 URL이 없어 건너뜁니다.")
         return
-    resp = requests.post(DISCORD_WEBHOOK_URL, json={"content": text}, timeout=15)
-    resp.raise_for_status()
+    try:
+        resp = requests.post(DISCORD_WEBHOOK_URL, json={"content": text}, timeout=15)
+        resp.raise_for_status()
+        print("디스코드 전송 성공")
+    except Exception as e:
+        print(f"디스코드 전송 실패: {e}")
 
 
 def convert_pt_to_kst(text: str) -> str:
-    """
-    예시: '12/22/2026, 7:00AM' 또는 '12/22/2026, 08:00 AM' -> 한국 시간(KST) 변환
-    """
     m = re.search(r"(\d{1,2}/\d{1,2}/\d{4}),?\s*(\d{1,2}:\d{2}\s*[APap][Mm])", text)
     if not m:
         return text
@@ -83,11 +93,9 @@ def fetch_midnight_maintenance():
             row_text = " ".join(cols)
             row_text_lower = row_text.lower()
 
-            # 1) 오직 Midnight 항목만 필터링 (Forever 등 제외)
             if "midnight" not in row_text_lower:
                 continue
 
-            # 2) 북미(AM/PM 표기) 일정만 필터링 (유럽 24시간제 DD/MM/YYYY 제외)
             if not re.search(r"\d{1,2}:\d{2}\s*[APap][Mm]", row_text):
                 continue
 
@@ -103,12 +111,11 @@ def format_message(items) -> str:
     lines = ["🔔 [북미 와우 미드나잇 점검 일정 업데이트]", ""]
     for idx, item in enumerate(items, 1):
         cols = item["raw"]
-    if len(items) > 1:
+        if len(items) > 1:
             lines.append(f"■ 점검일정 {idx}")
         else:
             lines.append("■ 점검일정")
         for i, val in enumerate(cols):
-            # 빈 칸(COL1 등) 건너뛰기
             if not val.strip():
                 continue
             col_name = (
@@ -167,7 +174,7 @@ def main():
             ensure_ascii=False,
             indent=2,
         )
-    print("변경 사항 감지 및 텔레그램 전송 완료.")
+    print("변경 사항 감지 및 전송 처리 완료.")
 
 
 if __name__ == "__main__":
