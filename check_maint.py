@@ -18,8 +18,6 @@ TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
 TZ_PT = ZoneInfo("America/Los_Angeles")
 TZ_KST = ZoneInfo("Asia/Seoul")
 
-EXCLUDE_KEYWORDS = ["classic", "era", "hardcore", "cataclysm", "mists", "pandaria", "season of discovery"]
-
 
 def send_telegram(text: str):
     api_url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
@@ -33,28 +31,24 @@ def send_telegram(text: str):
 
 
 def convert_pt_to_kst(text: str) -> str:
-    pattern = re.compile(
-        r"(?:[A-Za-z]+,\s*)?([A-Za-z]+\s+\d{1,2},?\s+\d{4})\s+(\d{1,2}:\d{2}\s*[APap][Mm])(?:\s*\(?(PST|PDT|PT)\)?)?"
-    )
-    match = pattern.search(text)
-    if not match:
+    """
+    예시: '12/22/2026, 7:00AM' 또는 '12/22/2026, 08:00 AM' -> 한국 시간(KST) 변환
+    """
+    m = re.search(r"(\d{1,2}/\d{1,2}/\d{4}),?\s*(\d{1,2}:\d{2}\s*[APap][Mm])", text)
+    if not m:
         return text
 
-    date_part, time_part, _ = match.groups()
-    date_part = date_part.replace(",", "")
-    time_part = re.sub(r"\s+", " ", time_part.upper()).strip()
+    date_part, time_part = m.groups()
+    time_part = re.sub(r"\s+", "", time_part).upper()
 
-    for fmt in ("%B %d %Y %I:%M %p", "%b %d %Y %I:%M %p"):
-        try:
-            dt_pt = datetime.strptime(f"{date_part} {time_part}", fmt).replace(tzinfo=TZ_PT)
-            dt_kst = dt_pt.astimezone(TZ_KST)
-            weekdays = ["월", "화", "수", "목", "금", "토", "일"]
-            wd = weekdays[dt_kst.weekday()]
-            return f"{dt_kst.strftime('%Y-%m-%d')} ({wd}) {dt_kst.strftime('%H:%M')} KST"
-        except ValueError:
-            continue
-
-    return text
+    try:
+        dt_pt = datetime.strptime(f"{date_part} {time_part}", "%m/%d/%Y %I:%M%p").replace(tzinfo=TZ_PT)
+        dt_kst = dt_pt.astimezone(TZ_KST)
+        weekdays = ["월", "화", "수", "목", "금", "토", "일"]
+        wd = weekdays[dt_kst.weekday()]
+        return f"{dt_kst.strftime('%Y-%m-%d')} ({wd}) {dt_kst.strftime('%H:%M')} KST"
+    except ValueError:
+        return text
 
 
 def fetch_midnight_maintenance():
@@ -62,7 +56,6 @@ def fetch_midnight_maintenance():
         browser = p.chromium.launch(headless=True)
         page = browser.new_page(locale="en-US")
         page.goto(URL, wait_until="networkidle", timeout=60000)
-        # 테이블이 완전히 그려질 때까지 최대 10초 대기
         try:
             page.wait_for_selector("table", timeout=10000)
         except Exception:
@@ -80,19 +73,21 @@ def fetch_midnight_maintenance():
             if not cols:
                 continue
 
-            row_text_lower = " ".join(cols).lower()
+            row_text = " ".join(cols)
+            row_text_lower = row_text.lower()
 
-            is_midnight = "midnight" in row_text_lower
-            is_retail_wow = (
-                "world of warcraft" in row_text_lower
-                and not any(ex in row_text_lower for ex in EXCLUDE_KEYWORDS)
-            )
+            # 1) 오직 Midnight 항목만 필터링 (Forever 등 제외)
+            if "midnight" not in row_text_lower:
+                continue
 
-            if is_midnight or is_retail_wow:
-                results.append({
-                    "columns": headers_row,
-                    "raw": cols,
-                })
+            # 2) 북미(AM/PM 표기) 일정만 필터링 (유럽 24시간제 DD/MM/YYYY 제외)
+            if not re.search(r"[APap][Mm]", row_text):
+                continue
+
+            results.append({
+                "columns": headers_row,
+                "raw": cols,
+            })
 
     return results
 
@@ -101,8 +96,12 @@ def format_message(items) -> str:
     lines = ["🔔 [북미 와우 미드나잇 점검 일정 업데이트]", ""]
     for idx, item in enumerate(items, 1):
         cols = item["raw"]
-        lines.append(f"■ 항목 {idx}")
+        if len(items) > 1:
+            lines.append(f"■ 항목 {idx}")
         for i, val in enumerate(cols):
+            # 빈 칸(COL1 등) 건너뛰기
+            if not val.strip():
+                continue
             col_name = (
                 item["columns"][i].upper()
                 if i < len(item["columns"]) and item["columns"][i]
@@ -111,7 +110,7 @@ def format_message(items) -> str:
             if any(k in col_name.lower() for k in ["start", "end", "time", "date"]):
                 kst_val = convert_pt_to_kst(val)
                 if kst_val != val:
-                    lines.append(f"- {col_name}: {kst_val}\n  (원문: {val})")
+                    lines.append(f"- {col_name}: {kst_val} (북미: {val})")
                 else:
                     lines.append(f"- {col_name}: {val}")
             else:
@@ -143,7 +142,7 @@ def main():
     if items:
         msg = format_message(items)
     else:
-        msg = f"ℹ️ [북미 와우 점검 알림]\n현재 페이지에서 Midnight / World of Warcraft(리테일) 점검 항목이 제거되었거나 비어 있습니다.\n\n🔗 원문: {URL}"
+        msg = f"ℹ️ [북미 와우 미드나잇]\n현재 예정된 점검 일정이 없습니다.\n\n🔗 원문: {URL}"
 
     send_telegram(msg)
 
