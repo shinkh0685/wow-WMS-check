@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 import requests
 from bs4 import BeautifulSoup
+from playwright.sync_api import sync_playwright
 
 URL = "https://us.support.blizzard.com/en/help/article/000358479"
 STATE_FILE = "state.json"
@@ -17,8 +18,6 @@ TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
 TZ_PT = ZoneInfo("America/Los_Angeles")
 TZ_KST = ZoneInfo("Asia/Seoul")
 
-# 찾고 싶은 키워드 (대소문자 구분 없음)
-TARGET_KEYWORDS = ["midnight", "world of warcraft"]
 EXCLUDE_KEYWORDS = ["classic", "era", "hardcore", "cataclysm", "mists", "pandaria", "season of discovery"]
 
 
@@ -34,10 +33,6 @@ def send_telegram(text: str):
 
 
 def convert_pt_to_kst(text: str) -> str:
-    """
-    예시 텍스트: 'Tuesday, December 22, 2026 7:00 AM (PST)'
-    또는 'December 22, 2026 7:00 AM PST' 형태를 한국 시간(KST)으로 변환
-    """
     pattern = re.compile(
         r"(?:[A-Za-z]+,\s*)?([A-Za-z]+\s+\d{1,2},?\s+\d{4})\s+(\d{1,2}:\d{2}\s*[APap][Mm])(?:\s*\(?(PST|PDT|PT)\)?)?"
     )
@@ -63,18 +58,19 @@ def convert_pt_to_kst(text: str) -> str:
 
 
 def fetch_midnight_maintenance():
-    headers = {
-        "User-Agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) "
-            "Chrome/130.0.0.0 Safari/537.36"
-        ),
-        "Accept-Language": "en-US,en;q=0.9",
-    }
-    resp = requests.get(URL, headers=headers, timeout=20)
-    resp.raise_for_status()
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        page = browser.new_page(locale="en-US")
+        page.goto(URL, wait_until="networkidle", timeout=60000)
+        # 테이블이 완전히 그려질 때까지 최대 10초 대기
+        try:
+            page.wait_for_selector("table", timeout=10000)
+        except Exception:
+            pass
+        html = page.content()
+        browser.close()
 
-    soup = BeautifulSoup(resp.text, "html.parser")
+    soup = BeautifulSoup(html, "html.parser")
     results = []
 
     for table in soup.find_all("table"):
@@ -86,7 +82,6 @@ def fetch_midnight_maintenance():
 
             row_text_lower = " ".join(cols).lower()
 
-            # 'midnight'가 직접 들어간 행 우선 매칭, 없으면 리테일 'world of warcraft' 행 매칭
             is_midnight = "midnight" in row_text_lower
             is_retail_wow = (
                 "world of warcraft" in row_text_lower
@@ -94,11 +89,10 @@ def fetch_midnight_maintenance():
             )
 
             if is_midnight or is_retail_wow:
-                entry = {
+                results.append({
                     "columns": headers_row,
                     "raw": cols,
-                }
-                results.append(entry)
+                })
 
     return results
 
@@ -109,13 +103,11 @@ def format_message(items) -> str:
         cols = item["raw"]
         lines.append(f"■ 항목 {idx}")
         for i, val in enumerate(cols):
-            # 헤더 이름 매칭
             col_name = (
                 item["columns"][i].upper()
                 if i < len(item["columns"]) and item["columns"][i]
                 else f"COL{i+1}"
             )
-            # Start/End/Time 등 시간 정보가 있을 법한 칸은 KST 변환 병기
             if any(k in col_name.lower() for k in ["start", "end", "time", "date"]):
                 kst_val = convert_pt_to_kst(val)
                 if kst_val != val:
@@ -133,7 +125,6 @@ def format_message(items) -> str:
 def main():
     items = fetch_midnight_maintenance()
 
-    # 내용이 없을 경우(점검 일정이 내려갔거나 아직 안 올라온 경우) 빈 배열로 추적
     current_data = json.dumps(items, ensure_ascii=False, sort_keys=True)
     current_hash = hashlib.sha256(current_data.encode("utf-8")).hexdigest()
 
@@ -149,7 +140,6 @@ def main():
         print("변경 사항 없음. 알림을 보내지 않습니다.")
         return
 
-    # 변경 사항 발생 시 텔레그램 전송
     if items:
         msg = format_message(items)
     else:
@@ -157,7 +147,6 @@ def main():
 
     send_telegram(msg)
 
-    # 새 상태 저장
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump(
             {
