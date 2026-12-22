@@ -96,8 +96,10 @@ def format_message(items) -> str:
     lines = ["🔔 [북미 와우 미드나잇 점검 일정 업데이트]", ""]
     for idx, item in enumerate(items, 1):
         cols = item["raw"]
-        if len(items) > 1:
-            lines.append(f"■ 항목 {idx}")
+    if len(items) > 1:
+            lines.append(f"■ 점검일정 {idx}")
+        else:
+            lines.append("■ 점검일정")
         for i, val in enumerate(cols):
             # 빈 칸(COL1 등) 건너뛰기
             if not val.strip():
