@@ -14,6 +14,7 @@ STATE_FILE = "state.json"
 
 TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"]
 TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
+DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL")
 
 TZ_PT = ZoneInfo("America/Los_Angeles")
 TZ_KST = ZoneInfo("Asia/Seoul")
@@ -27,6 +28,12 @@ def send_telegram(text: str):
         "disable_web_page_preview": True,
     }
     resp = requests.post(api_url, json=payload, timeout=15)
+    resp.raise_for_status()
+
+def send_discord(text: str):
+    if not DISCORD_WEBHOOK_URL:
+        return
+    resp = requests.post(DISCORD_WEBHOOK_URL, json={"content": text}, timeout=15)
     resp.raise_for_status()
 
 
@@ -147,6 +154,7 @@ def main():
         msg = f"ℹ️ [북미 와우 미드나잇]\n현재 예정된 점검 일정이 없습니다.\n\n🔗 원문: {URL}"
 
     send_telegram(msg)
+    send_discord(msg)
 
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump(
