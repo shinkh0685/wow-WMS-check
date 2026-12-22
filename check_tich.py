@@ -19,17 +19,28 @@ TARGET_REALM_SLUG = "tichondrius"  # 북미 티콘드리우스 서버
 
 
 def send_telegram(text: str):
-    if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
+    if not TELEGRAM_TOKEN:
+        print("텔레그램 토큰이 없어 건너뜁니다.")
         return
-    try:
-        url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
-        requests.post(
-            url,
-            json={"chat_id": TELEGRAM_CHAT_ID, "text": text, "disable_web_page_preview": True},
-            timeout=15,
-        ).raise_for_status()
-    except Exception as e:
-        print(f"텔레그램 전송 실패: {e}")
+
+    chat_ids = [cid for cid in [TELEGRAM_CHAT_ID, TELEGRAM_CHANNELCHAT_ID] if cid]
+    if not chat_ids:
+        print("텔레그램 Chat ID가 없어 건너뜁니다.")
+        return
+
+    api_url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+    for chat_id in chat_ids:
+        try:
+            payload = {
+                "chat_id": chat_id,
+                "text": text,
+                "disable_web_page_preview": True,
+            }
+            resp = requests.post(api_url, json=payload, timeout=15)
+            resp.raise_for_status()
+            print(f"텔레그램 전송 성공 ({chat_id})")
+        except Exception as e:
+            print(f"텔레그램 전송 실패 ({chat_id}): {e}")
 
 
 def send_discord(text: str):
