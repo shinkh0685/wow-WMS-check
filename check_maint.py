@@ -81,7 +81,7 @@ def fetch_midnight_maintenance():
                 continue
 
             # 2) 북미(AM/PM 표기) 일정만 필터링 (유럽 24시간제 DD/MM/YYYY 제외)
-            if not re.search(r"[APap][Mm]", row_text):
+            if not re.search(r"\d{1,2}:\d{2}\s*[APap][Mm]", row_text):
                 continue
 
             results.append({
