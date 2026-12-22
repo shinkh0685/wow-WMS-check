@@ -2,12 +2,11 @@ name: Check WoW Maintenance
 
 on:
   schedule:
-    # 매시간 정각 실행 (원하면 '*/30 * * * *'로 바꿔 30분마다 실행 가능)
     - cron: '0 * * * *'
-  workflow_dispatch: # 수동 테스트 버튼 활성화
+  workflow_dispatch:
 
 permissions:
-  contents: write # state.json 자동 저장을 위한 권한
+  contents: write
 
 jobs:
   check:
@@ -22,7 +21,9 @@ jobs:
           python-version: '3.12'
 
       - name: Install dependencies
-        run: pip install requests beautifulsoup4
+        run: |
+          pip install requests beautifulsoup4 playwright
+          playwright install chromium
 
       - name: Run check script
         env:
