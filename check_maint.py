@@ -14,6 +14,7 @@ STATE_FILE = "state.json"
 
 TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN")
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID")
+TELEGRAM_CHANNELCHAT_ID = os.environ.get("TELEGRAM_CHANNELCHAT_ID")
 DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL")
 
 TZ_PT = ZoneInfo("America/Los_Angeles")
@@ -21,21 +22,28 @@ TZ_KST = ZoneInfo("Asia/Seoul")
 
 
 def send_telegram(text: str):
-    if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
-        print("텔레그램 시크릿이 없어 건너뜁니다.")
+    if not TELEGRAM_TOKEN:
+        print("텔레그램 토큰이 없어 건너뜁니다.")
         return
-    try:
-        api_url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
-        payload = {
-            "chat_id": TELEGRAM_CHAT_ID,
-            "text": text,
-            "disable_web_page_preview": True,
-        }
-        resp = requests.post(api_url, json=payload, timeout=15)
-        resp.raise_for_status()
-        print("텔레그램 전송 성공")
-    except Exception as e:
-        print(f"텔레그램 전송 실패: {e}")
+
+    chat_ids = [cid for cid in [TELEGRAM_CHAT_ID, TELEGRAM_CHANNELCHAT_ID] if cid]
+    if not chat_ids:
+        print("텔레그램 Chat ID가 없어 건너뜁니다.")
+        return
+
+    api_url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+    for chat_id in chat_ids:
+        try:
+            payload = {
+                "chat_id": chat_id,
+                "text": text,
+                "disable_web_page_preview": True,
+            }
+            resp = requests.post(api_url, json=payload, timeout=15)
+            resp.raise_for_status()
+            print(f"텔레그램 전송 성공 ({chat_id})")
+        except Exception as e:
+            print(f"텔레그램 전송 실패 ({chat_id}): {e}")
 
 
 def send_discord(text: str):
