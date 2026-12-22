@@ -1,6 +1,6 @@
 {
-  "hash": "bed7e1ad9548895f136508d4294c14c29ca5703dd77f9c5083c37c778be384a7",
-  "updated_at_kst": "2026-12-23 00:07:45 KST",
+  "hash": "ef5b2368722236c931d6dce4b51c5ae009bc61c2907167dcd597bcc32a1632a9",
+  "updated_at_kst": "2026-12-23 00:22:17 KST",
   "items": [
     {
       "columns": [
@@ -15,22 +15,6 @@
         "World of Warcraft: Midnight",
         "12/22/2026, 7:00AM",
         "12/22/2026, 8:00AM",
-        "Game unavailable during this time."
-      ]
-    },
-    {
-      "columns": [
-        "",
-        "game",
-        "start",
-        "end",
-        "comments"
-      ],
-      "raw": [
-        "",
-        "World of Warcraft: Midnight",
-        "23/12/2026, 03:00",
-        "23/12/2026, 04:00",
         "Game unavailable during this time."
       ]
     }
